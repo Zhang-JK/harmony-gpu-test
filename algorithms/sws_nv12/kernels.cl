@@ -1,14 +1,11 @@
 /*
- * OpenCL port of the libswscale C path for NV12 -> NV12 rescale (see ref/sws_ref.c).
+ * OpenCL port of the libswscale C path for NV12 -> NV12 rescale (see sws_ref.c).
  *
  * Two separable passes, one work-item per output sample:
  *   hscale_*: source rows -> 15-bit intermediates (hScale8To15_c), chroma read straight
  *             from the interleaved UV plane instead of de-interleaving first (nv12ToUV_c);
  *   vscale_*: intermediates -> 8-bit output (yuv2planeX_8_c / yuv2plane1_8_c / yuv2nv12cX_c).
  * Filter tables come from the CPU init (initFilter), so results are bit-exact with it.
- *
- * Kept to a C-compatible subset (scalar types, no vectors/builtins beyond the shim in
- * host/cl_emu.c) so the same source also runs as plain C where no OpenCL driver exists.
  */
 
 #define SWS_DITHER_Q12 (64 << 12)

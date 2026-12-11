@@ -1,0 +1,14 @@
+{
+  "name": "frame_absdiff",
+  "description": "|frame[t+1] - frame[t]| over a u8 video; memory-bound reference point",
+  "dims": {
+    "T": { "range": [2, 16] },
+    "W": { "range": [64, 1920] },
+    "H": { "range": [64, 1080] },
+    "C": { "choices": [1, 3] }
+  },
+  "params": {},
+  "inputs": [
+    { "name": "video", "kind": "video", "dtype": "u8", "shape": ["T", "H", "W", "C"] }
+  ]
+}

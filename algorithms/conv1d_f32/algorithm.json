@@ -1,0 +1,13 @@
+{
+  "name": "conv1d_f32",
+  "description": "1-D FIR filter on float32 vectors; inputs are 1-D parameter tensors",
+  "dims": {
+    "N": { "range": [1024, 1048576] },
+    "K": { "range": [3, 63] }
+  },
+  "params": {},
+  "inputs": [
+    { "name": "x", "kind": "vector", "dtype": "f32", "shape": ["N"], "range": [-1.0, 1.0] },
+    { "name": "taps", "kind": "vector", "dtype": "f32", "shape": ["K"], "range": [-1.0, 1.0] }
+  ]
+}

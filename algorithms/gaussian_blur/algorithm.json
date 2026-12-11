@@ -1,0 +1,16 @@
+{
+  "name": "gaussian_blur",
+  "description": "separable Gaussian blur of a u8 image with C channels, fixed-point, bit-exact",
+  "dims": {
+    "W": { "range": [64, 1920] },
+    "H": { "range": [64, 1080] },
+    "C": { "choices": [1, 3, 4] }
+  },
+  "params": {
+    "radius": { "range": [1, 8] },
+    "sigma": { "value": 0 }
+  },
+  "inputs": [
+    { "name": "src", "kind": "image", "dtype": "u8", "shape": ["H", "W", "C"] }
+  ]
+}

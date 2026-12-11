@@ -22,6 +22,9 @@ extern "C" {
        void(CL_CALLBACK *)(const char *, const void *, size_t, void *), void *, cl_int *))                    \
     X(cl_command_queue, clCreateCommandQueue, (cl_context, cl_device_id, cl_command_queue_properties, cl_int *)) \
     X(cl_program, clCreateProgramWithSource, (cl_context, cl_uint, const char **, const size_t *, cl_int *))  \
+    X(cl_program, clCreateProgramWithBinary,                                                                  \
+      (cl_context, cl_uint, const cl_device_id *, const size_t *, const unsigned char **, cl_int *, cl_int *)) \
+    X(cl_int, clGetProgramInfo, (cl_program, cl_program_info, size_t, void *, size_t *))                      \
     X(cl_int, clBuildProgram,                                                                                 \
       (cl_program, cl_uint, const cl_device_id *, const char *, void(CL_CALLBACK *)(cl_program, void *),     \
        void *))                                                                                               \
@@ -56,7 +59,7 @@ typedef struct ClApi {
 
 /*
  * Loads the first OpenCL runtime that exposes at least one platform. `override_path` (or the
- * SWS_CL_LIB environment variable) is tried first. Returns 0 on success; on failure `log`
+ * HGT_CL_LIB environment variable) is tried first. Returns 0 on success; on failure `log`
  * lists every candidate tried.
  */
 int cl_api_load(ClApi *api, const char *override_path, char *log, size_t log_len);

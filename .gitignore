@@ -1,2 +1,4 @@
 build/
 third_party/opencl-headers/
+results/
+__pycache__/

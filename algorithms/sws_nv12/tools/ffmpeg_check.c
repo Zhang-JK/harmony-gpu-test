@@ -1,11 +1,9 @@
 /*
- * Correctness check (and rough timing) of the NV12 -> NV12 rescale in three implementations:
- *   ffmpeg : libswscale itself (sws_scale), once forced to its C path and once with native CPU flags
- *   proto  : ref/sws_ref.c, the extracted C path
- *   emu/cl : cl/sws_nv12.cl, compiled as C (emu) and through a real OpenCL runtime (cl)
- *
- * Required to be bit-exact: ffmpeg(C) == proto(C), proto == emu, proto == cl.
- * Informational: ffmpeg(native) vs proto with the matching filter alignment.
+ * Checks that the extracted prototype (../sws_ref.c), which is the CPU side of the sws_nv12
+ * algorithm, still matches libswscale itself:
+ *   required bit-exact : ffmpeg forced to its C path vs proto(C)
+ *   informational      : ffmpeg with native CPU flags vs proto with the matching filter alignment
+ * The prototype vs GPU comparison is done by hgt_runner (tools/hgt.py run sws_nv12).
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -16,8 +14,7 @@
 #include <libavutil/cpu.h>
 #include <libswscale/swscale.h>
 
-#include "sws_cl.h"
-#include "sws_ref.h"
+#include "../sws_ref.h"
 
 typedef struct Case {
     int sw, sh, dw, dh;
@@ -194,19 +191,6 @@ static double run_proto(SwsRefNv12 *c, const Frame *src, Frame *dst, int iters)
     return best;
 }
 
-static int run_cl(SwsCl *cl, const Frame *src, Frame *dst, int iters, SwsClTiming *best)
-{
-    best->total_ms = 1e30;
-    for (int i = 0; i < iters; i++) {
-        SwsClTiming t;
-        if (sws_cl_scale(cl, src->y, src->w, src->uv, src->cw * 2, dst->y, dst->w, dst->uv, dst->cw * 2, &t) < 0)
-            return -1;
-        if (t.total_ms < best->total_ms)
-            *best = t;
-    }
-    return 0;
-}
-
 static SwsRefCpu native_cpu(void)
 {
     int f = av_get_cpu_flags();
@@ -227,16 +211,13 @@ static const char *cpu_name(SwsRefCpu c)
 
 typedef struct Options {
     int iters;
-    int want_emu, want_cl, require_cl;
-    SwsClConfig cl;
     Case cases[64];
     int n_cases;
 } Options;
 
 static void usage(const char *argv0)
 {
-    printf("usage: %s [--case SWxSH:DWxDH:scaler]... [--iters N] [--backends emu,cl] [--require-cl]\n"
-           "          [--cl-lib PATH] [--local WxH]\n"
+    printf("usage: %s [--case SWxSH:DWxDH:scaler]... [--iters N]\n"
            "scalers: bicubic bilinear lanczos area point bicublin spline gauss sinc x\n",
            argv0);
 }
@@ -245,9 +226,6 @@ static int parse(Options *o, int argc, char **argv)
 {
     memset(o, 0, sizeof(*o));
     o->iters = 3;
-    o->want_emu = o->want_cl = 1;
-    o->cl.local[0] = 32;
-    o->cl.local[1] = 2;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         const char *v = i + 1 < argc ? argv[i + 1] : NULL;
@@ -260,19 +238,6 @@ static int parse(Options *o, int argc, char **argv)
             i++;
         } else if (!strcmp(a, "--iters") && v) {
             o->iters = atoi(v) > 0 ? atoi(v) : 1;
-            i++;
-        } else if (!strcmp(a, "--backends") && v) {
-            o->want_emu = strstr(v, "emu") != NULL;
-            o->want_cl = strstr(v, "cl") != NULL;
-            i++;
-        } else if (!strcmp(a, "--require-cl")) {
-            o->require_cl = 1;
-        } else if (!strcmp(a, "--cl-lib") && v) {
-            o->cl.lib_path = v;
-            i++;
-        } else if (!strcmp(a, "--local") && v) {
-            if (sscanf(v, "%zux%zu", &o->cl.local[0], &o->cl.local[1]) != 2)
-                return -1;
             i++;
         } else {
             return -1;
@@ -296,7 +261,6 @@ int main(int argc, char **argv)
     printf("swscale %u.%u.%u, native cpu filter alignment: %s, iters %d\n", LIBSWSCALE_VERSION_MAJOR,
            LIBSWSCALE_VERSION_MINOR, LIBSWSCALE_VERSION_MICRO, cpu_name(cpu), o.iters);
 
-    int cl_available = o.want_cl;
     for (int ci = 0; ci < o.n_cases; ci++) {
         const Case *cs = &o.cases[ci];
         int flags = scaler_flags(cs->scaler);
@@ -304,10 +268,10 @@ int main(int argc, char **argv)
             fprintf(stderr, "unknown scaler %s\n", cs->scaler);
             return 2;
         }
-        Frame src, ff_c, ff_native, proto_c, proto_native, gpu;
+        Frame src, ff_c, ff_native, proto_c, proto_native;
         if (frame_alloc(&src, cs->sw, cs->sh) || frame_alloc(&ff_c, cs->dw, cs->dh) ||
             frame_alloc(&ff_native, cs->dw, cs->dh) || frame_alloc(&proto_c, cs->dw, cs->dh) ||
-            frame_alloc(&proto_native, cs->dw, cs->dh) || frame_alloc(&gpu, cs->dw, cs->dh)) {
+            frame_alloc(&proto_native, cs->dw, cs->dh)) {
             fprintf(stderr, "out of memory\n");
             return 1;
         }
@@ -344,41 +308,6 @@ int main(int argc, char **argv)
 
         printf("    time  ffmpeg(native) %.2f ms  proto(C) %.2f ms\n", t_ff, t_proto);
 
-        for (int b = 0; b < 2; b++) {
-            SwsClMode mode = b == 0 ? SWS_CL_EMULATED : SWS_CL_OPENCL;
-            if ((mode == SWS_CL_EMULATED && !o.want_emu) || (mode == SWS_CL_OPENCL && !cl_available))
-                continue;
-            SwsClConfig cfg = o.cl;
-            cfg.mode = mode;
-            SwsCl *cl = NULL;
-            char err[4096];
-            if (sws_cl_create(&cl, &ref_native, &cfg, err, sizeof(err)) < 0) {
-                printf("    %s backend unavailable: %s\n", mode == SWS_CL_OPENCL ? "cl" : "emu", err);
-                if (mode == SWS_CL_OPENCL) {
-                    cl_available = 0;
-                    if (o.require_cl)
-                        g_failures++;
-                }
-                continue;
-            }
-            if (ci == 0 || mode == SWS_CL_OPENCL)
-                printf("    %s: %s\n", mode == SWS_CL_OPENCL ? "cl" : "emu", sws_cl_describe(cl));
-            SwsClTiming t;
-            memset(gpu.y, 0xAA, (size_t)gpu.w * gpu.h);
-            memset(gpu.uv, 0xAA, (size_t)gpu.cw * 2 * gpu.ch);
-            if (run_cl(cl, &src, &gpu, mode == SWS_CL_OPENCL ? o.iters : 1, &t) < 0) {
-                printf("    %s: scale failed\n", mode == SWS_CL_OPENCL ? "cl" : "emu");
-                g_failures++;
-            } else {
-                snprintf(label, sizeof(label), "proto(%s) vs %s", cpu_name(cpu), mode == SWS_CL_OPENCL ? "cl" : "emu");
-                report(label, diff_frames(&proto_native, &gpu), 1);
-                if (mode == SWS_CL_OPENCL)
-                    printf("    time  cl total %.2f ms (upload %.2f, kernels %.2f, download %.2f)\n", t.total_ms,
-                           t.upload_ms, t.kernel_ms, t.download_ms);
-            }
-            sws_cl_destroy(cl);
-        }
-
         sws_ref_nv12_free(&ref_c);
         sws_ref_nv12_free(&ref_native);
         frame_free(&src);
@@ -386,10 +315,8 @@ int main(int argc, char **argv)
         frame_free(&ff_native);
         frame_free(&proto_c);
         frame_free(&proto_native);
-        frame_free(&gpu);
     }
 
-    printf("\n%s: %d required comparison(s) failed%s\n", g_failures ? "FAIL" : "PASS", g_failures,
-           o.want_cl && !cl_available ? " (no OpenCL runtime, cl backend skipped)" : "");
+    printf("\n%s: %d required comparison(s) failed\n", g_failures ? "FAIL" : "PASS", g_failures);
     return g_failures ? 1 : 0;
 }

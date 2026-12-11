@@ -3,7 +3,7 @@
 # through a real OpenCL compiler when no GPU device is at hand. Ubuntu/Debian only.
 #
 #   tools/setup_host_opencl.sh        # unpacks into build/pocl-root, writes build/pocl-env.sh
-#   source build/pocl-env.sh          # then run build/host/sws_test --require-cl
+#   tools/hgt.py run <algo> --target host --gpu-mode opencl   # picks up build/pocl-env.sh
 #
 # With root, `sudo apt install pocl-opencl-icd ocl-icd-libopencl1` does the same system-wide.
 set -euo pipefail
@@ -23,6 +23,6 @@ echo "$LIB/libpocl.so.2" > "$DEST/vendors/pocl.icd"
 cat > "$ROOT/build/pocl-env.sh" <<EOF
 export LD_LIBRARY_PATH=$LIB:$DEST/usr/lib/llvm-18/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}
 export OCL_ICD_VENDORS=$DEST/vendors
-export SWS_CL_LIB=$LIB/libOpenCL.so.1
+export HGT_CL_LIB=$LIB/libOpenCL.so.1
 EOF
 echo "done; run: source build/pocl-env.sh"

@@ -65,7 +65,7 @@ int cl_api_load(ClApi *api, const char *override_path, char *log, size_t log_len
     if (log_len)
         log[0] = '\0';
     if (!override_path)
-        override_path = getenv("SWS_CL_LIB");
+        override_path = getenv("HGT_CL_LIB");
     if (override_path && *override_path)
         return try_load(api, override_path, log, log_len);
     for (size_t i = 0; i < sizeof(kCandidates) / sizeof(kCandidates[0]); i++)

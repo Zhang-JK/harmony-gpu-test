@@ -1,0 +1,19 @@
+{
+  "name": "sws_nv12",
+  "description": "libswscale NV12->NV12 rescale (the ff_hwdec_hwenc conversion step), bit-exact CPU vs GPU",
+  "dims": {
+    "W": { "range": [320, 3840], "align": 2 },
+    "H": { "range": [240, 2160], "align": 2 }
+  },
+  "params": {
+    "scale": { "choices": [0.25, 0.5, 0.6667, 0.75, 1.0, 1.5, 2.0] },
+    "dst_w": { "expr": "max(2, min(4096, int(W * scale)) // 2 * 2)" },
+    "dst_h": { "expr": "max(2, min(2304, int(H * scale)) // 2 * 2)" },
+    "scaler": { "choices": ["bicubic", "bilinear", "lanczos", "area", "point", "bicublin", "spline"] },
+    "align": { "value": "native" }
+  },
+  "inputs": [
+    { "name": "y", "kind": "image", "dtype": "u8", "shape": ["H", "W", 1] },
+    { "name": "uv", "kind": "image", "dtype": "u8", "shape": ["(H + 1) // 2", "(W + 1) // 2", 2] }
+  ]
+}
