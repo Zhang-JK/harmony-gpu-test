@@ -21,6 +21,16 @@ tools/hgt.py report results/<run>                    # 重新打印某次结果
 `/data/local/tmp/hgt/<run>/` → 设备上运行 → 拉回 `results.json` → 打印汇总表并写 `results/<run>/{results.json,summary.csv}`。
 设备架构由 `uname -m` 自动识别（x86_64 模拟器 / aarch64 真机），多台设备时用 `-t <serial>` 指定。
 
+设备插在另一台机器上时，用 `-s IP:PORT` 连接那台机器的 hdc server（等价于 `hdc -s`，所有 list/shell/file 调用都会带上），
+也可以设环境变量 `HGT_HDC_SERVER`：
+
+```bash
+# 设备所在机器：让 hdc server 监听外部地址（默认端口 8710）
+hdc kill && hdc -s 0.0.0.0:8710 -m
+# 本机
+tools/hgt.py run sws_nv12 -n 8 -s 192.168.1.20:8710 -t <serial>
+```
+
 输出示例（PoCL，主机）：
 
 ```

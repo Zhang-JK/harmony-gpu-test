@@ -4,7 +4,7 @@
     tools/hgt.py list
     tools/hgt.py gen    ALGO --count 8 -o DIR [--seed S] [--dim W=640:1920] [--param radius=3]
     tools/hgt.py build  [--target host|device|ohos-x86_64|ohos-aarch64]
-    tools/hgt.py run    ALGO --count 8 [--target auto|host|device] [-t SERIAL] [runner options]
+    tools/hgt.py run    ALGO --count 8 [--target auto|host|device] [-s IP:PORT] [-t SERIAL] [runner options]
     tools/hgt.py report results/<run>[/results.json]
 
 `run` builds hgt_runner for the target, generates the random cases on the host, pushes runner
@@ -66,11 +66,11 @@ def _target(args):
     t = args.target
     if t == "auto":
         try:
-            return device.HdcTarget(args.serial)
+            return device.HdcTarget(args.serial, args.hdc_server)
         except SystemExit as e:
             print(f"no device ({e}); running on the host", file=sys.stderr)
             return device.HostTarget()
-    return device.HostTarget() if t == "host" else device.HdcTarget(args.serial)
+    return device.HostTarget() if t == "host" else device.HdcTarget(args.serial, args.hdc_server)
 
 
 def cmd_build(args):
@@ -163,6 +163,8 @@ def main():
         p.add_argument("--target", default="auto", choices=choices,
                        help="auto = the hdc device if one is connected, else the host")
         p.add_argument("-t", "--serial", help="hdc target (needed when several are connected)")
+        p.add_argument("-s", "--hdc-server", metavar="IP:PORT",
+                       help="remote hdc server the device is attached to (hdc -s); env HGT_HDC_SERVER")
 
     p = sub.add_parser("build", help="build hgt_runner")
     add_target(p, ["auto", "host", "device", "ohos-x86_64", "ohos-aarch64"])

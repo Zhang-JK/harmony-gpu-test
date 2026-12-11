@@ -101,16 +101,24 @@ class HdcTarget:
 
     name = "device"
 
-    def __init__(self, serial=None):
+    def __init__(self, serial=None, server=None):
+        """server: 'IP:PORT' of a remote hdc server (hdc -s), i.e. a device attached to another machine."""
         self.hdc = _tool("hdc", [os.path.join(os.environ.get("OHOS_SDK", DEFAULT_SDK), "toolchains")])
-        self.base = [self.hdc] + (["-t", serial] if serial else [])
-        targets = subprocess.run([self.hdc, "list", "targets"], capture_output=True, text=True).stdout.split()
-        targets = [t for t in targets if t != "[Empty]"]
+        self.server = server or os.environ.get("HGT_HDC_SERVER") or None
+        server_args = ["-s", self.server] if self.server else []
+        r = subprocess.run([self.hdc] + server_args + ["list", "targets"], capture_output=True, text=True)
+        targets = [t for t in r.stdout.split() if t != "[Empty]"]
+        where = f" on hdc server {self.server}" if self.server else ""
+        if r.returncode or any(w in r.stdout + r.stderr for w in ("[Fail]", "Connect server failed")):
+            raise SystemExit(f"hdc list targets{where} failed: {(r.stdout + r.stderr).strip()}")
         if not targets:
-            raise SystemExit("hdc: no device connected (start the emulator or plug in the phone)")
+            raise SystemExit(f"hdc: no device connected{where} (start the emulator or plug in the phone)")
         if serial is None and len(targets) > 1:
-            raise SystemExit(f"several hdc targets ({', '.join(targets)}); pick one with -t")
+            raise SystemExit(f"several hdc targets{where} ({', '.join(targets)}); pick one with -t")
+        if serial is not None and serial not in targets:
+            raise SystemExit(f"hdc target {serial} not found{where} (have: {', '.join(targets)})")
         self.serial = serial or targets[0]
+        self.base = [self.hdc] + server_args + ["-t", self.serial]
         machine = self.shell_output("uname -m").strip()
         if machine not in OHOS_ABI:
             raise SystemExit(f"unsupported device arch '{machine}'")
@@ -118,7 +126,7 @@ class HdcTarget:
         self.build_target = f"ohos-{machine}"
 
     def describe(self):
-        return f"hdc {self.serial} ({self.arch})"
+        return f"hdc {self.serial}{' via ' + self.server if self.server else ''} ({self.arch})"
 
     def shell_output(self, cmd):
         r = subprocess.run(self.base + ["shell", cmd], capture_output=True, text=True)
